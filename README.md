@@ -190,4 +190,4 @@ ISBN: 978-981-19-3758-3. DOI: https://doi.org/10.1007/978-981-19-3759-0
 Theodoros Dounas  
 Associate Professor, School of Textiles and Design, Heriot-Watt University  
 Director, [Adventurous Systems Ltd](https://adventuroussystems.co.uk)  
-Secretary, [European Council for Computing in Construction (EC3)](https://ec-3.org)
+Vice Chair of the Board, [European Council for Computing in Construction (EC3)](https://ec-3.org)
