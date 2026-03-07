@@ -1,6 +1,6 @@
 /**
  * app.js
- * UI orchestration for Cellular Architect 3D.
+ * UI orchestration for CADSS.
  * Wires together ca-engine.js, topology.js, render.js, export.js.
  *
  * Load order in index.html:
