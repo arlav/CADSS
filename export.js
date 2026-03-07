@@ -1,0 +1,401 @@
+/**
+ * export.js
+ * Generates a self-contained TopologicPy Python script from the current
+ * CA state and optionally a raw JSON debug dump.
+ *
+ * The exported Python script documents the CIRC_CORES list so the
+ * governance script knows which columns are guaranteed vertical.
+ */
+
+'use strict';
+
+function exportPy(){
+  const cellsData=JSON.stringify(graphData.nodes.map(n=>({
+    id:n.id, grid:[n.x,n.y,n.z],
+    bbox_min:n.bbox.min, bbox_max:n.bbox.max,
+    centroid:n.centroid, dict:n.dict
+  })));
+  const slabsData=JSON.stringify(slabs.map(s=>({verts:s.verts,dict:s.dict})));
+  const wallsData=JSON.stringify(walls.map(w=>({verts:w.verts,dict:w.dict})));
+  const colsData =JSON.stringify(cols.map(c=>({v0:c.v0,v1:c.v1,dict:c.dict})));
+  const beamsData=JSON.stringify(beams.map(b=>({v0:b.v0,v1:b.v1,dict:b.dict})));
+
+  // Collect locked core positions
+  const cores=[];
+  for(let y=0;y<GY;y++) for(let x=0;x<GX;x++) if(circ_mask[y*GX+x]) cores.push([x,y]);
+  const coresData=JSON.stringify(cores);
+
+  const L=[];
+  const p=s=>L.push(s);
+
+  p('#!/usr/bin/env python3');
+  p('"""');
+  p('Cellular Architect 3D — TopologicPy Export');
+  p('Generation : '+gen);
+  p('Grid       : '+GX+' x '+GY+' x '+GZ);
+  p('Cell size  : '+CM+' x '+CM+' x '+ZM+' m');
+  p('Spaces     : '+graphData.nodes.length);
+  p('Slabs      : '+slabs.length);
+  p('Walls      : '+walls.length);
+  p('Columns    : '+cols.length);
+  p('Beams      : '+beams.length);
+  p('Circ cores : '+cores.length+' locked plan positions — guaranteed vertical continuity');
+  p('');
+  p('TOPOLOGICAL ONTOLOGY');
+  p('====================');
+  p('  topologicpy.Cell        — one occupied space (Programme / Circulation / Service)');
+  p('  topologicpy.Face        — structural boundary: Slab (horiz) | Wall (vert)');
+  p('  topologicpy.Edge        — structural member: Column (vert) | Beam (horiz)');
+  p('  topologicpy.CellComplex — all Cells merged into a shared-face complex');
+  p('  topologicpy.Dictionary  — semantic attributes on every Cell, Face, Edge, vertex');
+  p('');
+  p('VERTICAL CIRCULATION GUARANTEE');
+  p('================================');
+  p('  CIRC_CORES lists the (x,y) plan positions that are locked Circulation');
+  p('  columns. Every cell in those columns is CIRC for all Z=0..GZ-1.');
+  p('  They are placed at grid-init and re-asserted after every CA step.');
+  p('  The CA cannot kill them. They are marked is_core=True in all Dicts.');
+  p('');
+  p('8-STEP WORKFLOW');
+  p('===============');
+  p('  1. Build Cell cuboids from bbox coordinates');
+  p('  2. CellComplex.ByCells() — shared faces auto-discovered');
+  p('  3. Assign Dictionary to Cells by centroid matching (post-assembly)');
+  p('  4. Assign Dictionary to Faces: Face.Normal()[2]>0.9 = Slab, else Wall');
+  p('  5. Assign Dictionary to Edges: |dz|>0.1 = Column, else Beam');
+  p('  6. Graph.ByTopology(cc, direct=True, useInternalVertex=True)');
+  p('  7. Assign Dictionary to Graph vertices by centroid matching');
+  p('  8. Governance analysis using Graph + CellComplex');
+  p('');
+  p('NOTE: Dicts are LOST during ByCells() — MUST re-assign by centroid.');
+  p('"""');
+  p('');
+  p('import math');
+  p('from collections import defaultdict');
+  p('');
+  p('from topologicpy.Vertex      import Vertex');
+  p('from topologicpy.Edge        import Edge');
+  p('from topologicpy.Face        import Face');
+  p('from topologicpy.Cell        import Cell');
+  p('from topologicpy.CellComplex import CellComplex');
+  p('from topologicpy.Graph       import Graph');
+  p('from topologicpy.Dictionary  import Dictionary');
+  p('from topologicpy.Topology    import Topology');
+  p('');
+  p('CM, ZM = '+CM+', '+ZM);
+  p('GX, GY, GZ = '+GX+', '+GY+', '+GZ);
+  p('TOL = 0.001');
+  p('');
+  p('CIRC_CORES = '+coresData+'  # locked (x,y) plan positions');
+  p('CELLS_DATA = '+cellsData);
+  p('SLABS_DATA = '+slabsData);
+  p('WALLS_DATA = '+wallsData);
+  p('COLS_DATA  = '+colsData);
+  p('BEAMS_DATA = '+beamsData);
+  p('');
+  p('print(f"Spaces:{len(CELLS_DATA)}  Slabs:{len(SLABS_DATA)}  Walls:{len(WALLS_DATA)}")');
+  p('print(f"Cols:{len(COLS_DATA)}  Beams:{len(BEAMS_DATA)}  Cores:{len(CIRC_CORES)}")');
+  p('');
+
+  // ---- Helpers ----
+  p('# ---- HELPERS -------------------------------------------------------');
+  p('');
+  p('def v3(pt):');
+  p('    return Vertex.ByCoordinates(float(pt[0]), float(pt[1]), float(pt[2]))');
+  p('');
+  p('def centroid_key(x, y, z, tol=0.05):');
+  p('    return (round(x/tol)*tol, round(y/tol)*tol, round(z/tol)*tol)');
+  p('');
+  p('def make_dict(d):');
+  p('    keys   = [str(k) for k in d.keys()]');
+  p('    values = [v if isinstance(v,(int,float,bool,str)) else str(v) for v in d.values()]');
+  p('    return Dictionary.ByKeysValues(keys, values)');
+  p('');
+  p('def get_val(topo, key):');
+  p('    d = Topology.Dictionary(topo)');
+  p('    return Dictionary.ValueAtKey(d, key) if d else None');
+  p('');
+  p('def face_centroid(face):');
+  p('    verts = Face.Vertices(face)');
+  p('    pts   = [[Vertex.X(v),Vertex.Y(v),Vertex.Z(v)] for v in verts]');
+  p('    return [sum(p[i] for p in pts)/len(pts) for i in range(3)]');
+  p('');
+  p('def edge_endpoints(edge):');
+  p('    ev = Topology.Vertices(edge)');
+  p('    return ([Vertex.X(ev[0]),Vertex.Y(ev[0]),Vertex.Z(ev[0])],');
+  p('            [Vertex.X(ev[1]),Vertex.Y(ev[1]),Vertex.Z(ev[1])])');
+  p('');
+  p('def cuboid_cell(mn, mx):');
+  p('    x0,y0,z0 = float(mn[0]),float(mn[1]),float(mn[2])');
+  p('    x1,y1,z1 = float(mx[0]),float(mx[1]),float(mx[2])');
+  p('    faces = [');
+  p('        Face.ByVertices([v3([x0,y0,z0]),v3([x1,y0,z0]),v3([x1,y1,z0]),v3([x0,y1,z0])]),');
+  p('        Face.ByVertices([v3([x0,y0,z1]),v3([x1,y0,z1]),v3([x1,y1,z1]),v3([x0,y1,z1])]),');
+  p('        Face.ByVertices([v3([x0,y0,z0]),v3([x1,y0,z0]),v3([x1,y0,z1]),v3([x0,y0,z1])]),');
+  p('        Face.ByVertices([v3([x0,y1,z0]),v3([x1,y1,z0]),v3([x1,y1,z1]),v3([x0,y1,z1])]),');
+  p('        Face.ByVertices([v3([x0,y0,z0]),v3([x0,y1,z0]),v3([x0,y1,z1]),v3([x0,y0,z1])]),');
+  p('        Face.ByVertices([v3([x1,y0,z0]),v3([x1,y1,z0]),v3([x1,y1,z1]),v3([x1,y0,z1])]),');
+  p('    ]');
+  p('    return Cell.ByFaces([f for f in faces if f], tolerance=TOL)');
+  p('');
+
+  // ---- Steps 1-7 ----
+  p('# ---- STEP 1: Build Cell objects ------------------------------------');
+  p('print("\\nStep 1 - Building Cell objects...")');
+  p('topo_cells   = []');
+  p('centroid_map = {}');
+  p('for node in CELLS_DATA:');
+  p('    cell = cuboid_cell(node["bbox_min"], node["bbox_max"])');
+  p('    if not cell: continue');
+  p('    topo_cells.append(cell)');
+  p('    cx,cy,cz = node["centroid"]');
+  p('    centroid_map[centroid_key(cx,cy,cz)] = node["dict"]');
+  p('print(f"  Built {len(topo_cells)} Cell objects")');
+  p('');
+  p('# ---- STEP 2: Assemble CellComplex ---------------------------------');
+  p('print("\\nStep 2 - Assembling CellComplex...")');
+  p('cc = CellComplex.ByCells(topo_cells, tolerance=TOL)');
+  p('if not cc: raise RuntimeError("CellComplex assembly failed")');
+  p('cc_cells = CellComplex.Cells(cc)');
+  p('cc_faces = CellComplex.Faces(cc)');
+  p('cc_edges = CellComplex.Edges(cc)');
+  p('print(f"  Cells:{len(cc_cells)}  Faces:{len(cc_faces)}  Edges:{len(cc_edges)}")');
+  p('');
+  p('# ---- STEP 3: Assign Dicts to Cells (centroid matching) ------------');
+  p('# Dicts are LOST during ByCells() - must re-assign after assembly.');
+  p('print("\\nStep 3 - Assigning Dictionaries to Cells...")');
+  p('n_assigned = 0');
+  p('for cell in cc_cells:');
+  p('    ctr = Topology.Centroid(cell)');
+  p('    ck  = centroid_key(Vertex.X(ctr), Vertex.Y(ctr), Vertex.Z(ctr))');
+  p('    payload = centroid_map.get(ck)');
+  p('    if payload:');
+  p('        Topology.SetDictionary(cell, make_dict(payload))');
+  p('        n_assigned += 1');
+  p('print(f"  Assigned {n_assigned}/{len(cc_cells)} Cells")');
+  p('');
+  p('# ---- STEP 4: Assign Dicts to Faces --------------------------------');
+  p('print("\\nStep 4 - Assigning Dictionaries to Faces...")');
+  p('slab_lkp = {}');
+  p('for s in SLABS_DATA:');
+  p('    verts=s["verts"]; cx=sum(v[0] for v in verts)/len(verts)');
+  p('    cy=sum(v[1] for v in verts)/len(verts); cz=sum(v[2] for v in verts)/len(verts)');
+  p('    slab_lkp[centroid_key(cx,cy,cz)] = s["dict"]');
+  p('wall_lkp = {}');
+  p('for w in WALLS_DATA:');
+  p('    verts=w["verts"]; cx=sum(v[0] for v in verts)/len(verts)');
+  p('    cy=sum(v[1] for v in verts)/len(verts); cz=sum(v[2] for v in verts)/len(verts)');
+  p('    wall_lkp[centroid_key(cx,cy,cz)] = w["dict"]');
+  p('n_faces = 0');
+  p('for face in cc_faces:');
+  p('    normal   = Face.Normal(face)');
+  p('    is_slab  = abs(normal[2]) > 0.9');
+  p('    fc       = face_centroid(face)');
+  p('    ck       = centroid_key(fc[0],fc[1],fc[2])');
+  p('    payload  = slab_lkp.get(ck) if is_slab else wall_lkp.get(ck)');
+  p('    if not payload:');
+  p('        payload = {"type":"Slab" if is_slab else "Wall","structural":True,"source":"auto"}');
+  p('    Topology.SetDictionary(face, make_dict(payload))');
+  p('    n_faces += 1');
+  p('print(f"  Assigned {n_faces}/{len(cc_faces)} Faces")');
+  p('');
+  p('# ---- STEP 5: Assign Dicts to Edges --------------------------------');
+  p('print("\\nStep 5 - Assigning Dictionaries to Edges...")');
+  p('col_lkp = {}');
+  p('for c in COLS_DATA:');
+  p('    mx=(c["v0"][0]+c["v1"][0])/2; my=(c["v0"][1]+c["v1"][1])/2; mz=(c["v0"][2]+c["v1"][2])/2');
+  p('    col_lkp[centroid_key(mx,my,mz)] = c["dict"]');
+  p('beam_lkp = {}');
+  p('for b in BEAMS_DATA:');
+  p('    mx=(b["v0"][0]+b["v1"][0])/2; my=(b["v0"][1]+b["v1"][1])/2; mz=(b["v0"][2]+b["v1"][2])/2');
+  p('    beam_lkp[centroid_key(mx,my,mz)] = b["dict"]');
+  p('n_edges = col_count = beam_count = 0');
+  p('for edge in cc_edges:');
+  p('    p0,p1   = edge_endpoints(edge)');
+  p('    dz      = abs(p1[2]-p0[2])');
+  p('    is_col  = dz > 0.1');
+  p('    mx=(p0[0]+p1[0])/2; my=(p0[1]+p1[1])/2; mz=(p0[2]+p1[2])/2');
+  p('    mk      = centroid_key(mx,my,mz)');
+  p('    payload = col_lkp.get(mk) if is_col else beam_lkp.get(mk)');
+  p('    if not payload:');
+  p('        if is_col:');
+  p('            payload={"type":"Column","z_level":round(min(p0[2],p1[2])/ZM),"reaches_ground":min(p0[2],p1[2])<TOL}');
+  p('        else:');
+  p('            dx=abs(p1[0]-p0[0]); dy=abs(p1[1]-p0[1])');
+  p('            payload={"type":"Beam","direction":"X" if dx>dy else "Y","z_level":round(p0[2]/ZM)}');
+  p('    Topology.SetDictionary(edge, make_dict(payload))');
+  p('    n_edges+=1');
+  p('    if is_col: col_count+=1');
+  p('    else:      beam_count+=1');
+  p('print(f"  Assigned {n_edges}/{len(cc_edges)} Edges ({col_count} cols, {beam_count} beams)")');
+  p('');
+  p('# ---- STEP 6: Build Graph from CellComplex -------------------------');
+  p('print("\\nStep 6 - Building Graph...")');
+  p('g = Graph.ByTopology(');
+  p('    cc, direct=True, directApertures=False,');
+  p('    viaSharedTopologies=False, viaSharedApertures=False,');
+  p('    toExteriorTopologies=False, toExteriorApertures=False,');
+  p('    toContents=False, toOutposts=False,');
+  p('    useInternalVertex=True, tolerance=TOL)');
+  p('g_verts = Graph.Vertices(g)');
+  p('g_edges = Graph.Edges(g)');
+  p('print(f"  Graph: {len(g_verts)} vertices, {len(g_edges)} edges")');
+  p('');
+  p('# ---- STEP 7: Assign Dicts to Graph vertices -----------------------');
+  p('print("\\nStep 7 - Assigning Dictionaries to Graph vertices...")');
+  p('n_gv = 0');
+  p('for gv in g_verts:');
+  p('    ck = centroid_key(Vertex.X(gv), Vertex.Y(gv), Vertex.Z(gv))');
+  p('    payload = centroid_map.get(ck)');
+  p('    if payload:');
+  p('        Topology.SetDictionary(gv, make_dict(payload))');
+  p('        n_gv+=1');
+  p('print(f"  Assigned {n_gv}/{len(g_verts)} Graph vertices")');
+  p('');
+
+  // ---- Step 8: Governance ----
+  p('# ---- STEP 8: GOVERNANCE ANALYSIS ----------------------------------');
+  p('');
+  p('def space_type(v): return get_val(v,"space_type") or "Unknown"');
+  p('def commune_of(v): return get_val(v,"commune")    or "Unknown"');
+  p('def is_core(v):    return get_val(v,"is_core")    or False');
+  p('');
+  p('def bfs_reachable(graph, starts):');
+  p('    seen  = {id(v):v for v in starts}');
+  p('    queue = list(starts)');
+  p('    while queue:');
+  p('        curr = queue.pop()');
+  p('        for nb in (Graph.AdjacentVertices(graph,curr) or []):');
+  p('            if id(nb) not in seen:');
+  p('                seen[id(nb)]=nb; queue.append(nb)');
+  p('    return seen');
+  p('');
+  p('print("\\n"+"="*58)');
+  p('print("GOVERNANCE ANALYSIS")');
+  p('print("="*58)');
+  p('');
+  p('# Gov-1: Programme accessibility via Circulation');
+  p('print("\\n[Gov-1] Programme Accessibility")');
+  p('circ_v = [v for v in g_verts if space_type(v)=="Circulation"]');
+  p('prog_v = [v for v in g_verts if space_type(v)=="Programme"]');
+  p('core_v = [v for v in g_verts if is_core(v)]');
+  p('reach1 = bfs_reachable(g, circ_v)');
+  p('isolated = [v for v in prog_v if id(v) not in reach1]');
+  p('pct1 = 1 - len(isolated)/max(len(prog_v),1)');
+  p('print(f"  Programme cells    : {len(prog_v)}")');
+  p('print(f"  Reachable via Circ : {len(prog_v)-len(isolated)} ({pct1:.1%})")');
+  p('print(f"  Locked cores       : {len(core_v)} (guaranteed full-height vertical)")');
+  p('for v in isolated[:5]:');
+  p('    pos=[round(Vertex.X(v),1),round(Vertex.Y(v),1),round(Vertex.Z(v),1)]');
+  p('    print(f"    Isolated at {pos}  commune={commune_of(v)}")');
+  p('');
+  p('# Gov-2: Column stack ground continuity');
+  p('print("\\n[Gov-2] Column Stack Continuity")');
+  p('col_stacks = defaultdict(list)');
+  p('for e in cc_edges:');
+  p('    d = Topology.Dictionary(e)');
+  p('    if not d: continue');
+  p('    if Dictionary.ValueAtKey(d,"type") != "Column": continue');
+  p('    p0,p1 = edge_endpoints(e)');
+  p('    pk = (round(p0[0]/TOL)*TOL, round(p0[1]/TOL)*TOL)');
+  p('    col_stacks[pk].append(min(p0[2],p1[2]))');
+  p('total_stacks = len(col_stacks)');
+  p('grounded     = sum(1 for zs in col_stacks.values() if any(z<TOL for z in zs))');
+  p('print(f"  Stacks:{total_stacks}  Grounded:{grounded}  Floating:{total_stacks-grounded}")');
+  p('');
+  p('# Gov-3: Slab coverage per floor');
+  p('print("\\n[Gov-3] Slab Coverage per Floor")');
+  p('slab_by_z = defaultdict(int)');
+  p('for face in cc_faces:');
+  p('    n = Face.Normal(face)');
+  p('    if abs(n[2])<0.9: continue');
+  p('    d = Topology.Dictionary(face)');
+  p('    if d and Dictionary.ValueAtKey(d,"structural"):');
+  p('        fverts = Face.Vertices(face)');
+  p('        cz = sum(Vertex.Z(vv) for vv in fverts)/len(fverts)');
+  p('        slab_by_z[round(cz/ZM)-1] += 1');
+  p('for z in range(GZ-1):');
+  p('    cov = slab_by_z.get(z,0)/(GX*GY)');
+  p('    bar = chr(9608)*int(cov*20)');
+  p('    print(f"  Z={z:2d} {bar:<20s} {slab_by_z.get(z,0):4d}/{GX*GY} = {cov:.1%}")');
+  p('');
+  p('# Gov-4: Service proximity to Programme');
+  p('print("\\n[Gov-4] Service Proximity")');
+  p('serv_v = [v for v in g_verts if space_type(v)=="Service"]');
+  p('reach4 = bfs_reachable(g, serv_v)');
+  p('served = sum(1 for v in prog_v if id(v) in reach4)');
+  p('pct4   = served/max(len(prog_v),1)');
+  p('print(f"  Service:{len(serv_v)}  Programme served:{served}/{len(prog_v)} ({pct4:.1%})")');
+  p('');
+  p('# Gov-5: Commune distribution');
+  p('print("\\n[Gov-5] Commune Distribution")');
+  p('by_comm = defaultdict(lambda:defaultdict(int))');
+  p('for gv in g_verts: by_comm[commune_of(gv)][space_type(gv)]+=1');
+  p('for comm,types in sorted(by_comm.items()):');
+  p('    parts = "  ".join(f"{k}:{v}" for k,v in sorted(types.items()))');
+  p('    print(f"  {comm:<24s} [{parts}]")');
+  p('');
+  p('# Gov-6: Graph metrics');
+  p('print("\\n[Gov-6] Graph Metrics")');
+  p('ds = Graph.DegreeSequence(g)');
+  p('if ds:');
+  p('    avg_deg = sum(ds)/len(ds)');
+  p('    print(f"  Vertices:{len(ds)}  Avg degree:{avg_deg:.2f}  Max:{max(ds)}  Min:{min(ds)}")');
+  p('bc = Graph.BetweennessCentrality(g)');
+  p('if bc:');
+  p('    max_bc = max(bc); hub = g_verts[bc.index(max_bc)]');
+  p('    print(f"  Highest BC:{max_bc:.4f}  space={space_type(hub)}  commune={commune_of(hub)}")');
+  p('Graph.ConnectedComponents(g, key="component", tolerance=TOL)');
+  p('');
+  p('# Gov-7: Shortest path from core to nearest isolated Programme');
+  p('if isolated and circ_v:');
+  p('    print("\\n[Gov-7] Shortest path: Circ core → isolated Programme")');
+  p('    path = Graph.ShortestPath(g, circ_v[0], isolated[0], returnVertices=True, tolerance=TOL)');
+  p('    if path:');
+  p('        print(f"  Path length: {len(path)} vertices")');
+  p('        for pv in path:');
+  p("            print(f\"    {space_type(pv):14s}  {commune_of(pv):24s}  z={get_val(pv,'z_level')}\")");
+  p('    else:');
+  p('        print("  No path (disconnected component)")');
+  p('');
+  p('print("\\n"+"="*58)');
+  p('print("SUMMARY")');
+  p('print("="*58)');
+  p('print(f"  [1] Accessibility  {pct1:.1%}   ({len(isolated)} isolated)")');
+  p('print(f"  [2] Grounded cols  {grounded}/{total_stacks}")');
+  p('print(f"  [4] Service reach  {pct4:.1%}")');
+  p('if ds: print(f"  [6] Avg degree     {avg_deg:.2f}")');
+  p('print("="*58)');
+  p('print("\\nStage II extension points:")');
+  p('print("  Graph.MinimumSpanningTree(g)         -> structural skeleton")');
+  p('print("  CellComplex.ExternalFaces(cc)        -> facade extraction")');
+  p('print("  CellComplex.InternalFaces(cc)        -> party walls / shared slabs")');
+  p('print("  Graph.CommunityPartition(g,key=...)  -> commune cluster analysis")');
+
+  const py=L.join('\n');
+  const blob=new Blob([py],{type:'text/plain'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='ca3d_topologic_gen'+String(gen).padStart(3,'0')+'_'+GX+'x'+GY+'x'+GZ+'.py';
+  a.click();
+  log('ok','TopologicPy export: '+graphData.nodes.length+' cells · '+slabs.length+' slabs · '+cols.length+' cols · '+cores.length+' cores');
+}
+
+function exportJSON(){
+  const cores=[];
+  for(let y=0;y<GY;y++) for(let x=0;x<GX;x++) if(circ_mask[y*GX+x]) cores.push([x,y]);
+  const out={
+    meta:{generation:gen, grid:[GX,GY,GZ], cell_m:[CM,CM,ZM], aniso:[...aniso], circ_cores:cores},
+    spaces:graphData.nodes,
+    structural:{
+      slabs:slabs.map(s=>({verts:s.verts,dict:s.dict})),
+      walls:walls.map(w=>({verts:w.verts,dict:w.dict})),
+      columns:cols.map(c=>({v0:c.v0,v1:c.v1,dict:c.dict})),
+      beams:beams.map(b=>({v0:b.v0,v1:b.v1,dict:b.dict})),
+    },
+  };
+  const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='ca3d_gen'+String(gen).padStart(3,'0')+'_'+GX+'x'+GY+'x'+GZ+'.json';
+  a.click();
+  log('ok','JSON export done');
+}
