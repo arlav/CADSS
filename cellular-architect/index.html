@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cellular Architect 3D</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Cormorant:ital,wght@0,300;1,300&display=swap');
+:root{
+  --bg:#09090a;--sf:#0d0d0f;--bd:#1c1c22;--bd2:#26262e;
+  --tx:#bfbcb4;--mu:#4e4e58;--ac:#c8a046;
+  --prog:#c8a046;--circ:#56a07a;--serv:#8a6db0;
+  --slab:#ddd5c2;--col:#eeece6;--beam:#aaa090;--wall:#887860;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--tx);font-family:"DM Mono",monospace;font-size:11px;height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+
+/* HEADER */
+header{display:flex;align-items:center;padding:6px 12px;gap:10px;border-bottom:1px solid var(--bd);background:var(--sf);flex-shrink:0;flex-wrap:wrap;}
+.wm{font-family:"Cormorant",serif;font-size:17px;font-weight:300;font-style:italic;letter-spacing:.1em;color:var(--ac);}
+.tag{font-size:7px;letter-spacing:.18em;color:var(--mu);border:1px solid var(--bd2);padding:2px 5px;text-transform:uppercase;}
+.hs{font-size:8px;color:var(--mu);letter-spacing:.08em;white-space:nowrap;}.hs b{color:var(--ac);}
+.hr{margin-left:auto;display:flex;gap:5px;align-items:center;}
+.gi{display:flex;gap:3px;align-items:center;}
+.gi label{font-size:7px;color:var(--mu);}
+.gi input[type=number]{width:38px;background:var(--bg);border:1px solid var(--bd2);color:var(--tx);font-family:"DM Mono",monospace;font-size:8px;padding:2px 4px;text-align:center;-moz-appearance:textfield;}
+.gi input::-webkit-inner-spin-button{-webkit-appearance:none;}
+.gi span{color:var(--bd2);font-size:10px;}
+
+/* BUTTONS */
+.btn{font-family:"DM Mono",monospace;font-size:8px;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--bd2);background:none;color:var(--tx);cursor:pointer;transition:all .1s;}
+.btn:hover{border-color:var(--ac);color:var(--ac);}.btn.on{background:var(--ac);color:var(--bg);border-color:var(--ac);}
+.btn.go{background:#182818;border-color:#2a5030;color:#56a07a;}.btn.go.on{background:#2a5030;color:#90d0a8;}
+.btn.rb{border-color:#503a10;color:#c07828;}.btn.rb:hover{background:#302010;}
+.btn.sm{padding:2px 6px;font-size:7px;}.btn.xs{padding:2px 4px;font-size:6px;}
+
+/* MAIN */
+.main{display:grid;grid-template-columns:182px 1fr 212px;flex:1;overflow:hidden;}
+.lp,.rp{display:flex;flex-direction:column;overflow-y:auto;background:var(--sf);}
+.lp{border-right:1px solid var(--bd);}.rp{border-left:1px solid var(--bd);}
+.ps{padding:8px 10px;border-bottom:1px solid var(--bd);flex-shrink:0;}
+.pt{font-size:6px;letter-spacing:.22em;color:var(--mu);text-transform:uppercase;margin-bottom:6px;}
+
+/* SPACE TYPES */
+.stl{display:flex;flex-direction:column;gap:2px;}
+.sb{display:flex;align-items:center;gap:5px;padding:3px 5px;border:1px solid var(--bd);background:none;cursor:pointer;font-family:"DM Mono",monospace;font-size:8px;color:var(--mu);letter-spacing:.06em;text-align:left;transition:all .1s;}
+.sb.active{color:var(--tx);border-color:currentColor;}.sb:hover{color:var(--tx);}
+.sd{width:7px;height:7px;flex-shrink:0;}.sk{margin-left:auto;font-size:6px;opacity:.3;}
+
+/* STRUCTURE LEGEND */
+.sleg{display:flex;flex-direction:column;gap:3px;margin-top:6px;}
+.sr{display:flex;align-items:center;gap:5px;}
+.slbl{font-size:7px;color:var(--mu);flex:1;}.swhere{font-size:6px;color:var(--mu);opacity:.5;}
+
+/* RANGES */
+.rrow{margin-bottom:5px;}
+.rhd{display:flex;justify-content:space-between;font-size:7px;color:var(--mu);margin-bottom:2px;}.rhd b{color:var(--tx);}
+input[type=range]{-webkit-appearance:none;width:100%;height:12px;background:transparent;cursor:pointer;}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--bd2);}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:7px;height:7px;background:var(--ac);border-radius:0;margin-top:-3px;}
+input[type=range].rc::-webkit-slider-thumb{background:var(--circ);}
+input[type=range].rs::-webkit-slider-thumb{background:var(--serv);}
+input[type=range].rsl::-webkit-slider-thumb{background:var(--slab);}
+
+/* ANISO */
+.ag{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;}
+.ar{display:flex;flex-direction:column;gap:1px;}
+.al{font-size:7px;color:var(--mu);}.al b{color:var(--ac);}
+
+/* Z LAYERS */
+.zll{display:flex;flex-direction:column;gap:2px;max-height:148px;overflow-y:auto;}
+.zi{display:flex;align-items:center;gap:4px;padding:2px 4px;border:1px solid var(--bd);}
+.znum{font-size:6px;color:var(--mu);width:10px;text-align:right;}
+.zname{font-size:7px;flex:1;}.zdot{width:5px;height:5px;cursor:pointer;flex-shrink:0;}
+
+/* CANVAS */
+.czone{position:relative;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;}
+.ctb{display:flex;align-items:center;gap:7px;padding:4px 9px;border-bottom:1px solid var(--bd);background:var(--sf);flex-shrink:0;flex-wrap:wrap;}
+.ctl{font-size:7px;color:var(--mu);letter-spacing:.1em;}
+#mc{display:block;flex:1;width:100%;}
+.cinfo{position:absolute;bottom:7px;left:9px;font-size:7px;color:var(--mu);letter-spacing:.08em;pointer-events:none;}
+.cinfo b{color:var(--ac);}
+.cinfo2{position:absolute;bottom:7px;right:9px;font-size:7px;color:var(--mu);letter-spacing:.08em;pointer-events:none;}
+
+/* RIGHT PANEL */
+.cmi{padding:5px 9px;border-bottom:1px solid var(--bd);}
+.cmh{display:flex;align-items:center;gap:4px;margin-bottom:3px;}
+.cmdt{width:5px;height:5px;}.cmnm{font-size:7px;flex:1;letter-spacing:.06em;}.cmpct{font-size:7px;font-weight:500;}
+.cmbar{height:1px;background:var(--bd2);}.cmfill{height:100%;transition:width .15s;}
+
+.pri{display:flex;align-items:center;gap:4px;padding:3px 9px;border-bottom:1px solid var(--bd);}
+.prnm{font-size:7px;color:var(--mu);flex:1;letter-spacing:.05em;}
+.prtr{width:40px;height:1px;background:var(--bd2);position:relative;}
+.prfill{position:absolute;top:0;left:0;bottom:0;transition:width .12s;}
+.prsc{font-size:6px;color:var(--mu);width:7px;text-align:center;}
+.prv{font-size:7px;width:22px;text-align:right;}
+
+.ss{display:grid;grid-template-columns:1fr 1fr;gap:2px 7px;}
+.ssi{display:flex;flex-direction:column;gap:1px;}
+.ssil{font-size:6px;color:var(--mu);letter-spacing:.09em;text-transform:uppercase;}
+.ssiv{font-size:10px;font-weight:500;}
+
+/* TOPO PANEL */
+.tg{display:grid;grid-template-columns:1fr 1fr;gap:2px 7px;margin-bottom:5px;}
+.ts{display:flex;flex-direction:column;gap:1px;}
+.tsl{font-size:6px;color:var(--mu);letter-spacing:.09em;text-transform:uppercase;}
+.tsv{font-size:9px;color:var(--ac);font-weight:500;}
+.eb{width:100%;font-family:"DM Mono",monospace;font-size:7px;letter-spacing:.1em;text-transform:uppercase;padding:4px;border:1px solid #264530;background:none;color:#56a07a;cursor:pointer;transition:all .1s;margin-bottom:3px;}
+.eb:hover{background:#141e12;}
+.apre{font-size:7px;color:var(--mu);line-height:1.8;max-height:60px;overflow-y:auto;letter-spacing:.04em;}
+
+/* LOG */
+.logbox{font-size:7px;color:var(--mu);line-height:1.9;padding:5px 9px;overflow-y:auto;max-height:72px;}
+.logbox .lg{color:var(--ac);}.logbox .lok{color:#56a07a;}.logbox .lw{color:#c07030;}
+
+/* STATUS */
+.sbar{display:flex;gap:10px;padding:4px 12px;border-top:1px solid var(--bd);background:var(--sf);flex-shrink:0;flex-wrap:wrap;}
+.sbi{font-size:7px;color:var(--mu);letter-spacing:.08em;white-space:nowrap;}.sbi b{color:var(--tx);}
+
+.tip{position:fixed;background:var(--sf);border:1px solid var(--bd2);padding:3px 6px;font-size:7px;pointer-events:none;opacity:0;transition:opacity .1s;z-index:100;}
+select{background:var(--bg);border:1px solid var(--bd2);color:var(--tx);font-family:"DM Mono",monospace;font-size:8px;padding:2px 4px;}
+::-webkit-scrollbar{width:2px;}::-webkit-scrollbar-thumb{background:var(--bd2);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wm">Cellular Architect</div>
+  <div class="tag">Stage I &middot; 3D Engine</div>
+  <div class="gi">
+    <label>X</label><input type="number" id="inX" value="12" min="4" max="60">
+    <span>&times;</span>
+    <label>Y</label><input type="number" id="inY" value="12" min="4" max="60">
+    <span>&times;</span>
+    <label>Z</label><input type="number" id="inZ" value="8" min="2" max="79">
+    <button class="btn rb" onclick="rebuildGrid()">Rebuild</button>
+  </div>
+  <div class="hs">GEN <b id="hG">000</b></div>
+  <div class="hs">SPACES <b id="hA">0</b></div>
+  <div class="hs">&rho; <b id="hD">0%</b></div>
+  <div class="hs">SLABS <b id="hSl">0</b></div>
+  <div class="hs">COLS <b id="hCo">0</b></div>
+  <div class="hs">GRAPH <b id="hN">0</b>n&nbsp;<b id="hE">0</b>e</div>
+  <div class="hr">
+    <button class="btn" onclick="doRandomize()">Random</button>
+    <button class="btn" onclick="doClear()">Clear</button>
+    <button class="btn" onclick="stepOnce()">Step</button>
+    <button class="btn go" id="bRun" onclick="toggleRun()">&#9654; Run</button>
+  </div>
+</header>
+
+<div class="main">
+
+<!-- LEFT PANEL -->
+<div class="lp">
+  <div class="ps">
+    <div class="pt">Space Type &mdash; Cells</div>
+    <div class="stl">
+      <button class="sb active" id="st0" onclick="setST(0)"><div class="sd" style="background:#09090a;border:1px solid #2a2a2a"></div>Void<span class="sk">0</span></button>
+      <button class="sb" id="st1" onclick="setST(1)"><div class="sd" style="background:var(--prog)"></div>Programme<span class="sk">1</span></button>
+      <button class="sb" id="st2" onclick="setST(2)"><div class="sd" style="background:var(--circ)"></div>Circulation<span class="sk">2</span></button>
+      <button class="sb" id="st3" onclick="setST(3)"><div class="sd" style="background:var(--serv)"></div>Service<span class="sk">3</span></button>
+    </div>
+    <div class="sleg">
+      <div style="font-size:6px;color:var(--mu);letter-spacing:.12em;text-transform:uppercase;margin-bottom:3px">Structure &mdash; Faces &amp; Edges</div>
+      <div class="sr"><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" fill="none" stroke="#ddd5c2" stroke-width="1.5"/></svg><div class="slbl">Slab</div><div class="swhere">shared Z-face</div></div>
+      <div class="sr"><svg width="12" height="12"><line x1="6" y1="1" x2="6" y2="11" stroke="#eeece6" stroke-width="2"/></svg><div class="slbl">Column</div><div class="swhere">vertical edge</div></div>
+      <div class="sr"><svg width="12" height="12"><line x1="1" y1="6" x2="11" y2="6" stroke="#aaa090" stroke-width="1.5"/></svg><div class="slbl">Beam</div><div class="swhere">horiz. edge</div></div>
+      <div class="sr"><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" fill="#ddd5c208" stroke="#ddd5c230"/></svg><div class="slbl">Wall</div><div class="swhere">lateral face</div></div>
+      <div style="font-size:6px;color:var(--mu);margin-top:4px;line-height:1.6">Structure is topological, not a cell type. Derived from space boundaries. Exported as TopologicPy Face/Edge with Dictionary semantics.</div>
+      <div style="font-size:6px;color:var(--circ);margin-top:4px;line-height:1.6">&#9632; Circ cores are locked full-height columns. Paint Circulation to add; paint Void to remove.</div>
+    </div>
+  </div>
+  <div class="ps">
+    <div class="pt">3D CA Rules &mdash; Moore 26-cell</div>
+    <div class="rrow"><div class="rhd">Born at N neighbours <b id="rvB">3</b></div><input type="range" id="rB" min="1" max="13" value="3" oninput="syncR()"></div>
+    <div class="rrow"><div class="rhd">Survive min <b id="rvSn">4</b></div><input type="range" id="rSn" min="0" max="13" value="4" oninput="syncR()"></div>
+    <div class="rrow"><div class="rhd">Survive max <b id="rvSx">7</b></div><input type="range" id="rSx" min="1" max="26" value="7" oninput="syncR()"></div>
+  </div>
+  <div class="ps">
+    <div class="pt">Anisotropy Weights</div>
+    <div class="ag">
+      <div class="ar"><div class="al">Vert &alpha; <b id="aA">1.8</b></div><input type="range" class="rsl" id="aRA" min="5" max="35" value="18" oninput="syncA()"></div>
+      <div class="ar"><div class="al">H-face &beta; <b id="aB">1.0</b></div><input type="range" id="aRB" min="3" max="25" value="10" oninput="syncA()"></div>
+      <div class="ar"><div class="al">Edge &gamma; <b id="aC">0.5</b></div><input type="range" class="rc" id="aRC" min="1" max="15" value="5" oninput="syncA()"></div>
+      <div class="ar"><div class="al">Corner &delta; <b id="aD">0.2</b></div><input type="range" class="rs" id="aRD" min="1" max="10" value="2" oninput="syncA()"></div>
+    </div>
+  </div>
+  <div class="ps">
+    <div class="pt">Z-Layer Communes</div>
+    <div class="zll" id="zll"></div>
+    <div style="font-size:6px;color:var(--mu);margin-top:4px">Click dot to cycle commune assignment</div>
+  </div>
+  <div class="ps">
+    <div class="pt">View</div>
+    <div style="display:flex;gap:3px;margin-bottom:5px">
+      <button class="btn sm on" id="vA" onclick="setV('axo')">Axo</button>
+      <button class="btn sm" id="vP" onclick="setV('plan')">Plan</button>
+      <button class="btn sm" id="vS" onclick="setV('sec')">Section</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px">
+      <span style="font-size:6px;color:var(--mu)">Z slice</span>
+      <input type="range" id="rZ" min="0" value="0" style="flex:1" oninput="syncZ()">
+      <span style="font-size:8px;color:var(--ac);width:12px" id="vZ">0</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px">
+      <span style="font-size:6px;color:var(--mu)">Cam &theta;</span>
+      <input type="range" id="rCam" min="0" max="360" value="35" style="flex:1" oninput="render()">
+    </div>
+    <div style="display:flex;gap:3px;flex-wrap:wrap">
+      <button class="btn xs" onclick="togSV()">Struct <span id="svl">ON</span></button>
+      <button class="btn xs" onclick="togGV()">Graph <span id="gvl">ON</span></button>
+    </div>
+  </div>
+  <div class="ps">
+    <div class="pt">Generation Rate</div>
+    <select id="spd" onchange="syncSpd()" style="width:100%">
+      <option value="2000">0.5 Hz &mdash; contemplative</option>
+      <option value="1000">1 Hz &mdash; slow</option>
+      <option value="500" selected>2 Hz &mdash; medium</option>
+      <option value="250">4 Hz &mdash; fast</option>
+      <option value="100">10 Hz &mdash; rapid</option>
+    </select>
+  </div>
+</div>
+
+<!-- CANVAS -->
+<div class="czone">
+  <div class="ctb">
+    <span class="ctl" id="glbl">UNIVERSE 12&times;12&times;8</span>
+    <span style="color:var(--bd2)">|</span>
+    <span class="ctl">Paint in plan view &nbsp;&middot;&nbsp; Scroll to rotate axo</span>
+    <span style="margin-left:auto;font-size:6px;color:var(--mu)">Keys 0&ndash;3 &nbsp;&middot;&nbsp; Space=run &nbsp;&middot;&nbsp; S=step</span>
+  </div>
+  <canvas id="mc"></canvas>
+  <div class="cinfo"><span id="cMd" style="color:var(--prog)">VOID</span> &nbsp;|&nbsp; GEN <b id="cG">000</b> &nbsp;|&nbsp; <span id="cDim">12&times;12&times;8</span></div>
+  <div class="cinfo2"><span id="cSl">0 slabs</span> &middot; <span id="cCo">0 cols</span> &middot; <span id="cBe">0 beams</span></div>
+</div>
+
+<!-- RIGHT PANEL -->
+<div class="rp">
+  <div class="ps" style="padding-bottom:2px"><div class="pt">Commune Signals</div></div>
+  <div id="commP"></div>
+
+  <div class="ps" style="padding-bottom:4px;margin-top:2px">
+    <div class="pt">Structural Elements</div>
+    <div class="ss" id="stSt"></div>
+  </div>
+
+  <div class="ps" style="padding-bottom:2px;margin-top:2px"><div class="pt">Architectural Parameters</div></div>
+  <div id="paramP"></div>
+
+  <div class="ps" style="margin-top:3px">
+    <div class="pt">TopologicPy Export</div>
+    <div class="tg" id="tg"></div>
+    <button class="eb" onclick="exportPy()">&darr; Export TopologicPy Script</button>
+    <button class="eb" onclick="exportJSON()">&darr; Export Raw JSON (debug)</button>
+    <div style="font-size:6px;color:var(--mu);margin-bottom:2px;letter-spacing:.08em">Space&ndash;structure adjacency:</div>
+    <div class="apre" id="ap"></div>
+  </div>
+
+  <div class="ps" style="padding-bottom:2px;margin-top:2px"><div class="pt">Event Log</div></div>
+  <div class="logbox" id="lg"></div>
+</div>
+
+</div><!-- /main -->
+
+<div class="sbar">
+  <div class="sbi">PROG <b id="sbP">0</b></div>
+  <div class="sbi">CIRC <b id="sbC">0</b></div>
+  <div class="sbi">SERV <b id="sbX">0</b></div>
+  <div class="sbi">VOID <b id="sbV">0</b></div>
+  <div class="sbi">SLABS <b id="sbSl">0</b></div>
+  <div class="sbi">COLUMNS <b id="sbCo">0</b></div>
+  <div class="sbi">BEAMS <b id="sbBe">0</b></div>
+  <div class="sbi">WALLS <b id="sbWa">0</b></div>
+  <div class="sbi">NODES <b id="sbN">0</b></div>
+  <div class="sbi">EDGES <b id="sbE">0</b></div>
+  <div class="sbi">COMP <b id="sbCp">0</b></div>
+</div>
+<div class="tip" id="tip"></div>
+
+<!-- Script load order matters: engine → topology → render → export → app -->
+<script src="js/ca-engine.js"></script>
+<script src="js/topology.js"></script>
+<script src="js/render.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -26,7 +26,14 @@ function hr(h,a){
   return `rgba(${r},${g},${b},${a})`;
 }
 
-function render(){if(view==='axo')rAxo();else if(view==='plan')rPlan();else rSec();}
+function render(){
+  if(view==='axo'){
+    if(typeof show3D==='function') show3D(); else rAxo();
+  } else {
+    if(typeof hide3D==='function') hide3D();
+    if(view==='plan') rPlan(); else rSec();
+  }
+}
 
 // ─────────────────────────────────────────────────────────────────────────
 //  AXONOMETRIC

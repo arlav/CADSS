@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+ca3d_gen*.json
+ca3d_topologic_gen*.py

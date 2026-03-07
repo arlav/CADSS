@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cellular Architect 3D</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Cormorant:ital,wght@0,300;1,300&display=swap');
 :root{
@@ -210,6 +212,7 @@ select{background:var(--bg);border:1px solid var(--bd2);color:var(--tx);font-fam
     <div style="display:flex;gap:3px;flex-wrap:wrap">
       <button class="btn xs" onclick="togSV()">Struct <span id="svl">ON</span></button>
       <button class="btn xs" onclick="togGV()">Graph <span id="gvl">ON</span></button>
+      <button class="btn xs" onclick="if(typeof _3positionCam==='function')_3positionCam()">&#8635; Cam</button>
     </div>
   </div>
   <div class="ps">
@@ -233,6 +236,7 @@ select{background:var(--bg);border:1px solid var(--bd2);color:var(--tx);font-fam
     <span style="margin-left:auto;font-size:6px;color:var(--mu)">Keys 0&ndash;3 &nbsp;&middot;&nbsp; Space=run &nbsp;&middot;&nbsp; S=step</span>
   </div>
   <canvas id="mc"></canvas>
+  <div id="three-container" style="display:none;flex:1;width:100%;position:relative;"></div>
   <div class="cinfo"><span id="cMd" style="color:var(--prog)">VOID</span> &nbsp;|&nbsp; GEN <b id="cG">000</b> &nbsp;|&nbsp; <span id="cDim">12&times;12&times;8</span></div>
   <div class="cinfo2"><span id="cSl">0 slabs</span> &middot; <span id="cCo">0 cols</span> &middot; <span id="cBe">0 beams</span></div>
 </div>
@@ -280,11 +284,12 @@ select{background:var(--bg);border:1px solid var(--bd2);color:var(--tx);font-fam
 </div>
 <div class="tip" id="tip"></div>
 
-<!-- Script load order matters: engine → topology → render → export → app -->
-<script src="js/ca-engine.js"></script>
-<script src="js/topology.js"></script>
-<script src="js/render.js"></script>
-<script src="js/export.js"></script>
-<script src="js/app.js"></script>
+<!-- Script load order matters: engine → topology → render → render3d → export → app -->
+<script src="ca-engine.js"></script>
+<script src="topology.js"></script>
+<script src="render.js"></script>
+<script src="render3d.js"></script>
+<script src="export.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
